@@ -13,7 +13,7 @@
 #   scripts/publish.sh --no-verify          # skip the local Hugo build check
 #   scripts/publish.sh --no-watch           # push but don't wait for the deploy
 #
-# Requires: git, hugo (or ~/bin/hugo), and gh (for watching the deploy).
+# Requires: git, hugo (or ~/.local/bin/hugo / ~/bin/hugo), and gh (for watching the deploy).
 # Override the Hugo binary with HUGO_BIN=/path/to/hugo.
 #
 set -euo pipefail
@@ -55,6 +55,7 @@ if [[ "$VERIFY" == "1" ]] && has_local_changes; then
   HUGO="${HUGO_BIN:-}"
   if [[ -z "$HUGO" ]]; then
     if command -v hugo >/dev/null 2>&1; then HUGO="hugo"
+    elif [[ -x "$HOME/.local/bin/hugo" ]]; then HUGO="$HOME/.local/bin/hugo"
     elif [[ -x "$HOME/bin/hugo" ]]; then HUGO="$HOME/bin/hugo"
     else echo "✗ hugo not found (set HUGO_BIN or use --no-verify)." >&2; exit 1; fi
   fi

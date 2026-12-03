@@ -8,19 +8,19 @@ Personal academic website of Xiaopeng Xu — a **Hugo** static site using the **
 (a git submodule at `themes/LoveIt`). Content is plain Markdown. Deployed to GitHub Pages
 (custom domain **xu-xp.com**) automatically on push to `main`.
 
-- Hugo **extended** is required. The local binary lives at `~/bin/hugo` (v0.163.0) and is **not** on `$PATH` — invoke it as `~/bin/hugo`.
+- Hugo **extended** is required. The local binary lives at `~/.local/bin/hugo` (v0.163.0) — invoke it as `~/.local/bin/hugo`. `scripts/publish.sh` auto-detects it (override with `HUGO_BIN=`).
 - Content language is mostly Chinese (`hasCJKLanguage = true`, `enableEmoji = true`).
 
 ## Commands
 
 ```bash
 # Local preview (includes drafts) at http://localhost:1313
-~/bin/hugo server -D
+~/.local/bin/hugo server -D
 
 # Production build — ALWAYS use this to verify before pushing.
 # HUGO_ENVIRONMENT=production matters: the CDN/simpleicons data (e.g. Google
 # Scholar icon, fingerprinting) is only wired up in the production environment.
-HUGO_ENVIRONMENT=production HUGO_ENV=production ~/bin/hugo --gc --minify
+HUGO_ENVIRONMENT=production HUGO_ENV=production ~/.local/bin/hugo --gc --minify
 
 # One-click: verify build -> commit -> push -> watch the Pages deploy via `gh`.
 # Pass explicit paths to avoid sweeping unrelated work-in-progress (git add -A by default).
@@ -82,14 +82,15 @@ def picgo_upload(path):  # path must be absolute
         data=json.dumps({"list": [path]}).encode(),
         headers={"Content-Type": "application/json"},
     )
-    r = json.load(urllib.request.urlopen(req, timeout=120))
+    r = json.load(urllib.request.urlopen(req, timeout=300))
     if r.get("success") and r.get("result"):
         return r["result"][0]            # e.g. https://xux-zotero-img.oss-cn-beijing.aliyuncs.com/img/<ts>.png
     raise RuntimeError(r.get("message", "picgo upload failed"))
 ```
 
 Checks and patterns:
-- **Confirm the server is up first:** `curl -s -m 3 -X POST http://127.0.0.1:36677/upload -H 'Content-Type: application/json' -d '{"list":[]}'` returns JSON. If it's unreachable, PicGo isn't running — ask the user to start it; do **not** fall back to committing the image.
+- **Confirm the server is up first:** `lsof -nP -iTCP:36677 -sTCP:LISTEN` shows a listener. Do **not** probe by POSTing `{"list":[]}` — an empty list makes PicGo upload the *clipboard* contents to OSS. If nothing is listening, PicGo isn't running — ask the user to start it; do **not** fall back to committing the image.
+- **Uploads are slow** (a ~3 MB PNG can take 40–120 s to reach the Beijing bucket): use a timeout of 300 s or more. If a request still times out, PicGo may finish anyway — find the URL in `~/Library/Application Support/picgo/picgo.log` and confirm it by md5 against the local file before using it.
 - **base64 image** in markdown (`![alt](data:image/png;base64,...)`): decode to a temp file → `picgo_upload` → replace the markdown with `![alt](<oss-url>)`.
 - **Public URL image** (e.g. a Feishu `internal-api-drive-stream.feishu.cn/...` temp link, still live): download to a temp file (verify `Content-Type` is `image/*`) → `picgo_upload` → replace the URL. These Feishu links expire, so migrate promptly.
 - **Large batches** (hundreds of images take ~10–20 min): run the migration as a background task that logs progress and writes a result JSON, then poll it — see `scripts/migrate_images.py` / `scripts/format_batch.py` for the exact pattern. Handle per-image failures (leave the original on failure and report the count) rather than aborting the whole run.
